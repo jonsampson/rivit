@@ -70,11 +70,11 @@ func workspacePathForRepository(cfg domain.Config, repoURL string) (string, doma
 }
 
 func buildRepositoryValidationInput(ctx context.Context, probe repositoryProbe, cfg domain.Config, repoID string, repo domain.Repository, workspacePath string) (domain.RepositoryValidationInput, error) {
-	repoPathID, err := domain.RepoIDFromRemoteURL(repo.URL)
+	checkoutPath, err := domain.CheckoutPathFromRemoteURL(repo.URL)
 	if err != nil {
 		return domain.RepositoryValidationInput{}, err
 	}
-	repoPath := filepath.Join(workspacePath, repoPathID)
+	repoPath := filepath.Join(workspacePath, checkoutPath)
 	pathExists, err := probe.PathExists(ctx, repoPath)
 	if err != nil {
 		return domain.RepositoryValidationInput{}, fmt.Errorf("check repository path: %w", err)

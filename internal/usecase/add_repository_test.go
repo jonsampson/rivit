@@ -29,8 +29,17 @@ func TestAddRepositoryExecute(t *testing.T) {
 		if len(ws.Repos) != 1 || ws.Repos[0].URL != repoURL {
 			t.Fatalf("workspace repo not linked: %+v", ws.Repos)
 		}
-		if ws.Repos[0].Secret == nil || ws.Repos[0].Secret.Source != "github.com/jonsampson/rivit.env.sops" {
+		if ws.Repos[0].Secret == nil || ws.Repos[0].Secret.Source != "github.com/jonsampson/rivit/.env.sops" {
 			t.Fatalf("secret metadata not saved: %+v", ws.Repos[0].Secret)
+		}
+	})
+
+	t.Run("detects logical path collision", func(t *testing.T) {
+		store := &memoryConfigStore{config: domain.Config{Version: 1, Workspaces: map[string]domain.Workspace{"personal": {Path: "~/Code", Repos: []domain.Repository{{URL: "ssh://git@example.com:2222/org/repo.git"}}}}}}
+		uc := NewAddRepository(store)
+		_, err := uc.Execute(context.Background(), AddRepositoryInput{URL: "ssh://git@example.com:2223/org/repo.git", Workspace: "personal"})
+		if !errors.Is(err, ErrRepositoryPathCollision) {
+			t.Fatalf("expected ErrRepositoryPathCollision, got %v", err)
 		}
 	})
 

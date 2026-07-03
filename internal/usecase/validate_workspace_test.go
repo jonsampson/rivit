@@ -13,17 +13,17 @@ func TestValidateWorkspaceExecute(t *testing.T) {
 		Workspaces: map[string]domain.Workspace{
 			"personal": {Path: "/ws", Repos: []domain.Repository{{
 				URL:    "git@github.com:org/repo.git",
-				Secret: &domain.Secret{Source: "github.com/org/repo.env.sops", Target: ".env"},
+				Secret: &domain.Secret{Source: "github.com/org/repo/.env.sops", Target: ".env"},
 			}}},
 		},
 		Secrets: domain.SecretsConfig{Path: "/secrets"},
 	}}
 
 	probe := memoryProbe{paths: map[string]probeResult{
-		"/ws":                                   {exists: true},
-		"/ws/github.com/org/repo":               {exists: true},
-		"/secrets/github.com/org/repo.env.sops": {exists: true},
-		"/ws/github.com/org/repo/.env":          {exists: true},
+		"/ws":                                    {exists: true},
+		"/ws/github.com/org/repo":                {exists: true},
+		"/secrets/github.com/org/repo/.env.sops": {exists: true},
+		"/ws/github.com/org/repo/.env":           {exists: true},
 	}, remotes: map[string]string{"/ws/github.com/org/repo": "git@github.com:org/repo.git"}}
 
 	uc := NewValidateWorkspace(store, probe)

@@ -19,8 +19,9 @@
 - Do not make use cases call other use cases; share logic via domain or small helper functions.
 
 ## Domain conventions you should preserve
-- Canonical repo ID is derived from remote URL and used as relative checkout path segment (example: `github.com/org/repo`).
-- Workspace checkout layout is `{workspace.path}/{repo_id}`.
+- Canonical repo ID is logical `host/path`; remote user, scheme, and port are ignored for layout identity (example: `github.com/org/repo`).
+- Workspace checkout layout is `{workspace.path}/{safe_repo_id}`.
+- Generated secret source layout is `{safe_repo_id}/{target}.sops` (example: `github.com/org/repo/.env.sops`).
 - Secret handling is whole-file `.env` only (no env-var-level merge/diff logic).
 
 ## Command semantics to keep consistent

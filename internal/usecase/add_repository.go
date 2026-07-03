@@ -54,13 +54,25 @@ func (u AddRepository) Execute(ctx context.Context, input AddRepositoryInput) (s
 		return "", fmt.Errorf("%w: %s", ErrWorkspaceNotFound, workspaceName)
 	}
 
+	checkoutPath, err := domain.CheckoutPathFromRemoteURL(repoURL)
+	if err != nil {
+		return "", err
+	}
+
 	for _, existing := range ws.Repos {
 		if existing.URL == repoURL {
 			return "", fmt.Errorf("%w: %s already in workspace %s", ErrRepositoryExists, repoURL, workspaceName)
 		}
+		existingPath, err := domain.CheckoutPathFromRemoteURL(existing.URL)
+		if err != nil {
+			return "", err
+		}
+		if existingPath == checkoutPath {
+			return "", RepositoryPathCollisionError{Path: existingPath, URLs: []string{existing.URL, repoURL}}
+		}
 	}
 
-	repoID, err := domain.RepoIDFromRemoteURL(repoURL)
+	secretSource, err := domain.SecretSourceFromRemoteURL(repoURL, ".env")
 	if err != nil {
 		return "", err
 	}
@@ -68,7 +80,7 @@ func (u AddRepository) Execute(ctx context.Context, input AddRepositoryInput) (s
 	ws.Repos = append(ws.Repos, domain.Repository{
 		URL: repoURL,
 		Secret: &domain.Secret{
-			Source: repoID + ".env.sops",
+			Source: secretSource,
 			Target: ".env",
 		},
 	})

@@ -21,6 +21,19 @@ func TestValidateRepository(t *testing.T) {
 	}
 }
 
+func TestValidateRepositoryComparesLogicalRemoteIdentity(t *testing.T) {
+	issues := ValidateRepository(RepositoryValidationInput{
+		RepositoryID:      "github.com/org/repo",
+		ExpectedPath:      "/tmp/repo",
+		PathExists:        true,
+		ExpectedRemoteURL: "git@github.com:org/repo.git",
+		ActualRemoteURL:   "https://github.com/org/repo.git",
+	})
+	if len(issues) != 0 {
+		t.Fatalf("expected no issues, got %+v", issues)
+	}
+}
+
 func TestValidateWorkspace(t *testing.T) {
 	issues := ValidateWorkspace(WorkspaceValidationInput{
 		WorkspaceName:   "personal",

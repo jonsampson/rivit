@@ -11,6 +11,20 @@ import (
 )
 
 var ErrHydrateTargetNotFound = errors.New("hydrate target not found")
+var ErrRepositoryPathCollision = errors.New("repository path collision")
+
+type RepositoryPathCollisionError struct {
+	Path string
+	URLs []string
+}
+
+func (e RepositoryPathCollisionError) Error() string {
+	return fmt.Sprintf("%v: %s maps to %s", ErrRepositoryPathCollision, strings.Join(e.URLs, " and "), e.Path)
+}
+
+func (e RepositoryPathCollisionError) Unwrap() error {
+	return ErrRepositoryPathCollision
+}
 
 type hydrateConfigReader interface {
 	Load(context.Context) (domain.Config, error)
@@ -107,7 +121,7 @@ func (u Hydrate) Execute(ctx context.Context, input HydrateInput) (HydrateOutput
 			}
 		}
 
-		repoPath := filepath.Join(ref.WorkspacePath, ref.RepositoryID)
+		repoPath := filepath.Join(ref.WorkspacePath, ref.CheckoutPath)
 		repoExists, err := u.paths.PathExists(ctx, repoPath)
 		if err != nil {
 			return HydrateOutput{}, fmt.Errorf("check repo path: %w", err)
@@ -215,7 +229,7 @@ func (u Hydrate) Execute(ctx context.Context, input HydrateInput) (HydrateOutput
 
 type hydrateRepoRef struct {
 	WorkspacePath string
-	RepositoryID  string
+	CheckoutPath  string
 	Repository    domain.Repository
 }
 
@@ -223,30 +237,40 @@ func resolveHydrateTargets(cfg domain.Config, target string) ([]hydrateRepoRef, 
 	refs := []hydrateRepoRef{}
 	seen := map[string]struct{}{}
 
-	appendWorkspace := func(ws domain.Workspace) {
+	appendWorkspace := func(ws domain.Workspace) error {
+		paths := map[string]string{}
 		for _, repo := range ws.Repos {
-			repoID, err := domain.RepoIDFromRemoteURL(repo.URL)
+			checkoutPath, err := domain.CheckoutPathFromRemoteURL(repo.URL)
 			if err != nil {
 				continue
 			}
-			key := ws.Path + "|" + repoID
+			if existing, exists := paths[checkoutPath]; exists {
+				return RepositoryPathCollisionError{Path: filepath.Join(ws.Path, checkoutPath), URLs: []string{existing, repo.URL}}
+			}
+			paths[checkoutPath] = repo.URL
+			key := ws.Path + "|" + checkoutPath
 			if _, exists := seen[key]; exists {
 				continue
 			}
 			seen[key] = struct{}{}
-			refs = append(refs, hydrateRepoRef{WorkspacePath: ws.Path, RepositoryID: repoID, Repository: repo})
+			refs = append(refs, hydrateRepoRef{WorkspacePath: ws.Path, CheckoutPath: checkoutPath, Repository: repo})
 		}
+		return nil
 	}
 
 	if target == "" {
 		for _, ws := range cfg.Workspaces {
-			appendWorkspace(ws)
+			if err := appendWorkspace(ws); err != nil {
+				return nil, err
+			}
 		}
 		return refs, nil
 	}
 
 	if ws, ok := cfg.Workspaces[target]; ok {
-		appendWorkspace(ws)
+		if err := appendWorkspace(ws); err != nil {
+			return nil, err
+		}
 		return refs, nil
 	}
 
@@ -255,11 +279,11 @@ func resolveHydrateTargets(cfg domain.Config, target string) ([]hydrateRepoRef, 
 			if repo.URL != target {
 				continue
 			}
-			repoID, err := domain.RepoIDFromRemoteURL(repo.URL)
+			checkoutPath, err := domain.CheckoutPathFromRemoteURL(repo.URL)
 			if err != nil {
 				return nil, err
 			}
-			return []hydrateRepoRef{{WorkspacePath: ws.Path, RepositoryID: repoID, Repository: repo}}, nil
+			return []hydrateRepoRef{{WorkspacePath: ws.Path, CheckoutPath: checkoutPath, Repository: repo}}, nil
 		}
 	}
 

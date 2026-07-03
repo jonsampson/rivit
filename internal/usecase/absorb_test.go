@@ -10,7 +10,7 @@ import (
 
 type memoryEncryptOps struct {
 	writes []string
-	err   error
+	err    error
 }
 
 func (m *memoryEncryptOps) EncryptFile(_ context.Context, sourcePath string, targetPath string) error {
@@ -22,7 +22,7 @@ func TestAbsorbExecute(t *testing.T) {
 	store := &memoryConfigStore{config: domain.Config{
 		Version: 1,
 		Workspaces: map[string]domain.Workspace{
-			"personal": {Path: "/ws", Repos: []domain.Repository{{URL: "git@github.com:org/repo.git", Secret: &domain.Secret{Source: "github.com/org/repo.env.sops", Target: ".env"}}}},
+			"personal": {Path: "/ws", Repos: []domain.Repository{{URL: "git@github.com:org/repo.git", Secret: &domain.Secret{Source: "github.com/org/repo/.env.sops", Target: ".env"}}}},
 		},
 		Secrets: domain.SecretsConfig{Path: "/secrets"},
 	}}
@@ -51,7 +51,7 @@ func TestAbsorbExecuteContinuesWhenEncryptFails(t *testing.T) {
 	store := &memoryConfigStore{config: domain.Config{
 		Version: 1,
 		Workspaces: map[string]domain.Workspace{
-			"personal": {Path: "/ws", Repos: []domain.Repository{{URL: "git@github.com:org/repo.git", Secret: &domain.Secret{Source: "github.com/org/repo.env.sops", Target: ".env"}}}},
+			"personal": {Path: "/ws", Repos: []domain.Repository{{URL: "git@github.com:org/repo.git", Secret: &domain.Secret{Source: "github.com/org/repo/.env.sops", Target: ".env"}}}},
 		},
 		Secrets: domain.SecretsConfig{Path: "/secrets"},
 	}}

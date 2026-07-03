@@ -62,7 +62,7 @@ func ValidateRepository(input RepositoryValidationInput) []ValidationIssue {
 			Code:    "repo_remote_unreadable",
 			Message: "repository origin remote could not be read",
 		})
-	} else if input.PathExists && input.ExpectedRemoteURL != "" && input.ExpectedRemoteURL != input.ActualRemoteURL {
+	} else if input.PathExists && remoteURLsMismatch(input.ExpectedRemoteURL, input.ActualRemoteURL) {
 		issues = append(issues, ValidationIssue{
 			Scope:   input.RepositoryID,
 			Code:    "repo_remote_mismatch",
@@ -88,4 +88,16 @@ func ValidateRepository(input RepositoryValidationInput) []ValidationIssue {
 	}
 
 	return issues
+}
+
+func remoteURLsMismatch(expected string, actual string) bool {
+	if expected == "" || expected == actual {
+		return false
+	}
+	expectedID, expectedErr := RepoIDFromRemoteURL(expected)
+	actualID, actualErr := RepoIDFromRemoteURL(actual)
+	if expectedErr == nil && actualErr == nil {
+		return expectedID != actualID
+	}
+	return expected != actual
 }

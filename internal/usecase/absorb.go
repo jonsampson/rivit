@@ -34,10 +34,10 @@ type AbsorbInput struct {
 }
 
 type AbsorbOutput struct {
-	Updated int
-	Skipped int
+	Updated     int
+	Skipped     int
 	SkipReasons map[string]int
-	Failures []AbsorbFailure
+	Failures    []AbsorbFailure
 }
 
 type AbsorbFailure struct {
@@ -82,7 +82,7 @@ func (u Absorb) Execute(ctx context.Context, input AbsorbInput) (AbsorbOutput, e
 			continue
 		}
 
-		repoPath := filepath.Join(ref.WorkspacePath, ref.RepositoryID)
+		repoPath := filepath.Join(ref.WorkspacePath, ref.CheckoutPath)
 		envPath := filepath.Join(repoPath, ref.Repository.Secret.Target)
 		exists, err := u.paths.PathExists(ctx, envPath)
 		if err != nil {

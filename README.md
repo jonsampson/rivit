@@ -117,7 +117,7 @@ workspaces:
     repos:
       - url: git@github.com:you/project.git
         secret:
-          source: github.com/you/project.env.sops
+          source: github.com/you/project/.env.sops
           target: .env
 secrets:
   provider: sops
@@ -129,6 +129,8 @@ And on disk you should see encrypted secret files under:
 ```bash
 ~/.config/rivit/secrets/
 ```
+
+Repository checkout paths are derived from logical repository identity, not the exact clone transport. HTTPS, SCP-style SSH, and `ssh://` URLs for the same host/path hydrate to the same workspace path; user, scheme, and port are ignored for layout. Generated secret sources use `{repo-id}/{target}.sops`, such as `github.com/you/project/.env.sops`.
 
 ## Common workflow
 

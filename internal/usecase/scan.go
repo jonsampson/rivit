@@ -36,12 +36,12 @@ type ScanInput struct {
 }
 
 type ScanOutput struct {
-	Discovered int
-	Added      int
-	Absorbed   int
-	Skipped    int
+	Discovered  int
+	Added       int
+	Absorbed    int
+	Skipped     int
 	SkipReasons map[string]int
-	Failures   []ScanFailure
+	Failures    []ScanFailure
 }
 
 type ScanFailure struct {
@@ -83,8 +83,14 @@ func (u Scan) Execute(ctx context.Context, input ScanInput) (ScanOutput, error) 
 	}
 
 	knownInWorkspace := map[string]struct{}{}
+	knownPaths := map[string]string{}
 	for _, repo := range ws.Repos {
 		knownInWorkspace[repo.URL] = struct{}{}
+		checkoutPath, err := domain.CheckoutPathFromRemoteURL(repo.URL)
+		if err != nil {
+			return ScanOutput{}, err
+		}
+		knownPaths[checkoutPath] = repo.URL
 	}
 
 	added := 0
@@ -96,7 +102,14 @@ func (u Scan) Execute(ctx context.Context, input ScanInput) (ScanOutput, error) 
 	err = u.discoverer.Discover(ctx, path, func(repoPath string, remoteURL string) error {
 		discovered++
 		repoURL := strings.TrimSpace(remoteURL)
-		repoID, err := domain.RepoIDFromRemoteURL(repoURL)
+		checkoutPath, err := domain.CheckoutPathFromRemoteURL(repoURL)
+		if err != nil {
+			skipped++
+			skipReasons["invalid_remote"]++
+			failures = append(failures, ScanFailure{RepositoryURL: repoURL, Step: "normalize", Message: err.Error()})
+			return nil
+		}
+		secretSource, err := domain.SecretSourceFromRemoteURL(repoURL, ".env")
 		if err != nil {
 			skipped++
 			skipReasons["invalid_remote"]++
@@ -109,12 +122,16 @@ func (u Scan) Execute(ctx context.Context, input ScanInput) (ScanOutput, error) 
 			skipReasons["already_tracked"]++
 			return nil
 		}
+		if existing, exists := knownPaths[checkoutPath]; exists {
+			return RepositoryPathCollisionError{Path: filepath.Join(ws.Path, checkoutPath), URLs: []string{existing, repoURL}}
+		}
 
 		knownInWorkspace[repoURL] = struct{}{}
+		knownPaths[checkoutPath] = repoURL
 		ws.Repos = append(ws.Repos, domain.Repository{
 			URL: repoURL,
 			Secret: &domain.Secret{
-				Source: repoID + ".env.sops",
+				Source: secretSource,
 				Target: ".env",
 			},
 		})
@@ -126,7 +143,7 @@ func (u Scan) Execute(ctx context.Context, input ScanInput) (ScanOutput, error) 
 			return fmt.Errorf("check env file: %w", err)
 		}
 		if envExists {
-			secretPath := filepath.Join(cfg.Secrets.Path, repoID+".env.sops")
+			secretPath := filepath.Join(cfg.Secrets.Path, secretSource)
 			secretExists, err := u.paths.PathExists(ctx, secretPath)
 			if err != nil {
 				return fmt.Errorf("check secret file: %w", err)

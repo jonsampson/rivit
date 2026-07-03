@@ -13,7 +13,7 @@ type fakeDiscoverer struct {
 		path string
 		url  string
 	}
-	err   error
+	err error
 }
 
 func (d fakeDiscoverer) Discover(_ context.Context, _ string, visit func(repoPath string, remoteURL string) error) error {
@@ -35,7 +35,7 @@ func TestScanExecute(t *testing.T) {
 			path string
 			url  string
 		}{{path: "/existing/one", url: "git@github.com:org/one.git"}, {path: "/existing/two", url: "git@github.com:org/two.git"}}}
-		paths := &memoryPathOps{exists: map[string]bool{"/existing/one/.env": true, "/secrets/github.com/org/one.env.sops": true}}
+		paths := &memoryPathOps{exists: map[string]bool{"/existing/one/.env": true, "/secrets/github.com/org/one/.env.sops": true}}
 		uc := NewScan(store, discoverer, paths, &memoryEncryptOps{})
 
 		out, err := uc.Execute(context.Background(), ScanInput{Path: "~/dev", Workspace: "personal"})
@@ -53,8 +53,21 @@ func TestScanExecute(t *testing.T) {
 		}
 
 		repo := ws.Repos[0]
-		if repo.Secret == nil || repo.Secret.Source != "github.com/org/one.env.sops" {
+		if repo.Secret == nil || repo.Secret.Source != "github.com/org/one/.env.sops" {
 			t.Fatalf("expected default secret metadata, got %+v", repo.Secret)
+		}
+	})
+
+	t.Run("detects logical path collision", func(t *testing.T) {
+		store := &memoryConfigStore{config: domain.Config{Version: 1, Workspaces: map[string]domain.Workspace{"personal": {Path: "~/Code", Repos: []domain.Repository{{URL: "ssh://git@example.com:2222/org/repo.git"}}}}}}
+		discoverer := fakeDiscoverer{repos: []struct {
+			path string
+			url  string
+		}{{path: "/existing/repo", url: "ssh://git@example.com:2223/org/repo.git"}}}
+		uc := NewScan(store, discoverer, &memoryPathOps{exists: map[string]bool{}}, &memoryEncryptOps{})
+		_, err := uc.Execute(context.Background(), ScanInput{Path: "~/dev", Workspace: "personal"})
+		if !errors.Is(err, ErrRepositoryPathCollision) {
+			t.Fatalf("expected ErrRepositoryPathCollision, got %v", err)
 		}
 	})
 

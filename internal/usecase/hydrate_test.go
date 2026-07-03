@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/jonsampson/rivit/internal/domain"
@@ -35,7 +36,7 @@ func (m *memoryGitOps) Clone(_ context.Context, remoteURL string, path string) e
 type memorySecretOps struct{ writes []string }
 
 func (m *memorySecretOps) DecryptFile(_ context.Context, sourcePath string, targetPath string) error {
-	if sourcePath == "/secrets/github.com/org/fail.env.sops" {
+	if sourcePath == "/secrets/github.com/org/fail/.env.sops" {
 		return context.DeadlineExceeded
 	}
 	m.writes = append(m.writes, sourcePath+"->"+targetPath)
@@ -48,13 +49,13 @@ func TestHydrateExecute(t *testing.T) {
 		Workspaces: map[string]domain.Workspace{
 			"personal": {Path: "/ws", Repos: []domain.Repository{{
 				URL:    "git@github.com:org/repo.git",
-				Secret: &domain.Secret{Source: "github.com/org/repo.env.sops", Target: ".env"},
+				Secret: &domain.Secret{Source: "github.com/org/repo/.env.sops", Target: ".env"},
 			}}},
 		},
 		Secrets: domain.SecretsConfig{Path: "/secrets"},
 	}}
 
-	paths := &memoryPathOps{exists: map[string]bool{"/secrets/github.com/org/repo.env.sops": true}}
+	paths := &memoryPathOps{exists: map[string]bool{"/secrets/github.com/org/repo/.env.sops": true}}
 	git := &memoryGitOps{}
 	secrets := &memorySecretOps{}
 
@@ -74,12 +75,12 @@ func TestHydrateExecuteDryRun(t *testing.T) {
 		Workspaces: map[string]domain.Workspace{
 			"personal": {Path: "/ws", Repos: []domain.Repository{{
 				URL:    "git@github.com:org/repo.git",
-				Secret: &domain.Secret{Source: "github.com/org/repo.env.sops", Target: ".env"},
+				Secret: &domain.Secret{Source: "github.com/org/repo/.env.sops", Target: ".env"},
 			}}},
 		},
 		Secrets: domain.SecretsConfig{Path: "/secrets"},
 	}}
-	paths := &memoryPathOps{exists: map[string]bool{"/secrets/github.com/org/repo.env.sops": true}}
+	paths := &memoryPathOps{exists: map[string]bool{"/secrets/github.com/org/repo/.env.sops": true}}
 	uc := NewHydrate(store, paths, &memoryGitOps{}, &memorySecretOps{})
 
 	out, err := uc.Execute(context.Background(), HydrateInput{Target: "personal", DryRun: true})
@@ -97,7 +98,7 @@ func TestHydrateExecuteSkipsWhenSecretSourceMissing(t *testing.T) {
 		Workspaces: map[string]domain.Workspace{
 			"personal": {Path: "/ws", Repos: []domain.Repository{{
 				URL:    "git@github.com:org/repo.git",
-				Secret: &domain.Secret{Source: "github.com/org/repo.env.sops", Target: ".env"},
+				Secret: &domain.Secret{Source: "github.com/org/repo/.env.sops", Target: ".env"},
 			}}},
 		},
 		Secrets: domain.SecretsConfig{Path: "/secrets"},
@@ -125,16 +126,16 @@ func TestHydrateExecuteContinuesOnCloneOrDecryptFailure(t *testing.T) {
 		Version: 1,
 		Workspaces: map[string]domain.Workspace{
 			"personal": {Path: "/ws", Repos: []domain.Repository{
-				{URL: "git@github.com:org/repo.git", Secret: &domain.Secret{Source: "github.com/org/repo.env.sops", Target: ".env"}},
-				{URL: "git@github.com:org/fail.git", Secret: &domain.Secret{Source: "github.com/org/fail.env.sops", Target: ".env"}},
+				{URL: "git@github.com:org/repo.git", Secret: &domain.Secret{Source: "github.com/org/repo/.env.sops", Target: ".env"}},
+				{URL: "git@github.com:org/fail.git", Secret: &domain.Secret{Source: "github.com/org/fail/.env.sops", Target: ".env"}},
 			}},
 		},
 		Secrets: domain.SecretsConfig{Path: "/secrets"},
 	}}
 
 	paths := &memoryPathOps{exists: map[string]bool{
-		"/secrets/github.com/org/repo.env.sops": true,
-		"/secrets/github.com/org/fail.env.sops": true,
+		"/secrets/github.com/org/repo/.env.sops": true,
+		"/secrets/github.com/org/fail/.env.sops": true,
 	}}
 
 	uc := NewHydrate(store, paths, &memoryGitOps{}, &memorySecretOps{})
@@ -147,5 +148,23 @@ func TestHydrateExecuteContinuesOnCloneOrDecryptFailure(t *testing.T) {
 	}
 	if len(out.Failures) != 1 || out.Failures[0].Step != "clone" {
 		t.Fatalf("expected one clone failure, got %+v", out.Failures)
+	}
+}
+
+func TestHydrateExecuteDetectsLogicalPathCollision(t *testing.T) {
+	store := &memoryConfigStore{config: domain.Config{
+		Version: 1,
+		Workspaces: map[string]domain.Workspace{
+			"personal": {Path: "/ws", Repos: []domain.Repository{
+				{URL: "ssh://git@example.com:2222/org/repo.git"},
+				{URL: "ssh://git@example.com:2223/org/repo.git"},
+			}},
+		},
+	}}
+
+	uc := NewHydrate(store, &memoryPathOps{exists: map[string]bool{}}, &memoryGitOps{}, &memorySecretOps{})
+	_, err := uc.Execute(context.Background(), HydrateInput{Target: "personal"})
+	if !errors.Is(err, ErrRepositoryPathCollision) {
+		t.Fatalf("expected ErrRepositoryPathCollision, got %v", err)
 	}
 }
