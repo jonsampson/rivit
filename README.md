@@ -138,6 +138,9 @@ Repository checkout paths are derived from logical repository identity, not the 
 # validate local drift
 rivit validate
 
+# check for uncommitted changes or stashes
+rivit dirty personal
+
 # materialize local state (directories, clones, secrets)
 rivit hydrate personal
 
@@ -172,6 +175,7 @@ rivit --config /tmp/rivit.yaml init
 | `rivit repo list` | List registered repos |
 | `rivit repo remove <repo-url>` | Remove a repo by URL |
 | `rivit validate [target]` | Check local drift |
+| `rivit dirty <workspace>` | Report repos with uncommitted changes or stashes |
 | `rivit hydrate [target] [--dry-run] [--repos-only] [--secrets-only] [--force-env]` | Create dirs, clone repos, decrypt env files |
 | `rivit absorb [target] [--dry-run] [--yes]` | Encrypt local `.env` files back into secrets |
 | `rivit scan <path> --workspace <name> [--dry-run]` | Discover repos and add/absorb them |

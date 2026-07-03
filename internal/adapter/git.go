@@ -60,3 +60,21 @@ func (d GitDiscoverer) Clone(ctx context.Context, remoteURL string, path string)
 	}
 	return nil
 }
+
+func (d GitDiscoverer) HasUncommittedChanges(ctx context.Context, repoPath string) (bool, error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", repoPath, "status", "--porcelain")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return false, fmt.Errorf("git status failed for %s: %w: %s", repoPath, err, strings.TrimSpace(string(output)))
+	}
+	return strings.TrimSpace(string(output)) != "", nil
+}
+
+func (d GitDiscoverer) HasStashes(ctx context.Context, repoPath string) (bool, error) {
+	cmd := exec.CommandContext(ctx, "git", "-C", repoPath, "stash", "list", "--format=%gd")
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return false, fmt.Errorf("git stash list failed for %s: %w: %s", repoPath, err, strings.TrimSpace(string(output)))
+	}
+	return strings.TrimSpace(string(output)) != "", nil
+}

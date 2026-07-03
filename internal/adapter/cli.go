@@ -85,6 +85,12 @@ func (c CLI) Parse(args []string) (Command, error) {
 			return Command{}, err
 		}
 		cmd = parsed
+	case "dirty":
+		parsed, err := c.parseDirty(remaining[1:])
+		if err != nil {
+			return Command{}, err
+		}
+		cmd = parsed
 	case "help", "--help", "-h":
 		return Command{}, ErrHelp
 	default:
@@ -93,6 +99,19 @@ func (c CLI) Parse(args []string) (Command, error) {
 
 	cmd.ConfigPath = *configPath
 	return cmd, nil
+}
+
+func (c CLI) parseDirty(args []string) (Command, error) {
+	fs := flag.NewFlagSet("dirty", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(args); err != nil {
+		return Command{}, err
+	}
+	parsed := fs.Args()
+	if len(parsed) != 1 {
+		return Command{}, fmt.Errorf("usage: rivit dirty <workspace>")
+	}
+	return Command{Name: "dirty", Args: parsed}, nil
 }
 
 func (c CLI) parseInit(args []string) (Command, error) {
@@ -368,6 +387,7 @@ func (c CLI) PrintHelp() {
 	fmt.Fprintln(c.out, "rivit repo remove <repo-id>")
 	fmt.Fprintln(c.out, "rivit scan <path> --workspace <name> [--dry-run]")
 	fmt.Fprintln(c.out, "rivit validate [workspace-or-repo]")
+	fmt.Fprintln(c.out, "rivit dirty <workspace>")
 	fmt.Fprintln(c.out, "rivit hydrate [workspace-or-repo] [--dry-run] [--repos-only] [--secrets-only] [--force-env]")
 	fmt.Fprintln(c.out, "rivit absorb [workspace-or-repo] [--dry-run] [--yes]")
 }

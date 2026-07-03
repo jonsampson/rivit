@@ -74,6 +74,7 @@ func (a App) Run(args []string) int {
 	validateRepositoryUse := usecase.NewValidateRepository(store, validateProbe)
 	hydrateUse := usecase.NewHydrate(store, pathOps, gitDiscoverer, sops)
 	absorbUse := usecase.NewAbsorb(store, pathOps, sops)
+	dirtyUse := usecase.NewWorkspaceDirty(store, pathOps, gitDiscoverer)
 
 	switch cmd.Name {
 	case "init":
@@ -159,6 +160,8 @@ func (a App) Run(args []string) int {
 		return 0
 	case "validate":
 		return a.runValidate(ctx, cmd.Args, store, validateWorkspaceUse, validateRepositoryUse)
+	case "dirty":
+		return a.runDirty(ctx, cmd.Args, dirtyUse)
 	case "hydrate":
 		return a.runHydrate(ctx, cmd.Args, hydrateUse)
 	case "absorb":
@@ -167,6 +170,27 @@ func (a App) Run(args []string) int {
 		fmt.Fprintf(a.errOut, "error: unsupported command %q\n", cmd.Name)
 		return 2
 	}
+}
+
+func (a App) runDirty(ctx context.Context, args []string, dirtyUse usecase.WorkspaceDirty) int {
+	out, err := dirtyUse.Execute(ctx, usecase.WorkspaceDirtyInput{WorkspaceName: args[0]})
+	if err != nil {
+		fmt.Fprintf(a.errOut, "error: %v\n", err)
+		return 2
+	}
+
+	if len(out.Dirty) == 0 {
+		fmt.Fprintf(a.out, "clean: workspace=%s skipped=%d\n", args[0], out.Skipped)
+		return 0
+	}
+
+	for _, repo := range out.Dirty {
+		fmt.Fprintf(a.out, "%s\t%s\t%s\tchanges=%t\tstashes=%t\n", repo.Workspace, repo.URL, repo.Path, repo.HasUncommittedChanges, repo.HasStashes)
+	}
+	if out.Skipped > 0 {
+		fmt.Fprintf(a.out, "skipped: missing=%d\n", out.Skipped)
+	}
+	return 1
 }
 
 func (a App) runAbsorb(ctx context.Context, args []string, absorbUse usecase.Absorb) int {
